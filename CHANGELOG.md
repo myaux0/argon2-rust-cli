@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 - 2026-12-20
+
+### Added
+
+- Accept raw, non-UTF-8 salt bytes from `argv` instead of panicking on
+  invalid UTF-8.
+
 ## 0.3.0 - 2026-11-15
 
 ### Changed

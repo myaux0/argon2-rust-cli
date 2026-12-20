@@ -2,6 +2,7 @@ use argon2_rust::params::{Memory, TagLen};
 use argon2_rust::{Algorithm, Argon2, Params, Version};
 use clap::{ArgGroup, Parser};
 use rand_core::RngCore;
+use std::ffi::{OsStr, OsString};
 use std::io::{self, IsTerminal, Read, Write};
 use zeroize::Zeroizing;
 
@@ -16,8 +17,8 @@ use zeroize::Zeroizing;
 #[command(group(ArgGroup::new("memory").args(&["m", "k"])))]
 #[command(group(ArgGroup::new("output_format").args(&["e", "r"])))]
 struct Args {
-    /// The salt to use (optional, a random salt is generated if omitted; minimum 8 characters)
-    salt: Option<String>,
+    /// The salt to use (optional, a random salt is generated if omitted; minimum 8 bytes)
+    salt: Option<OsString>,
 
     /// Use Argon2i (this is the default)
     #[arg(short = 'i', long, default_value_t = false)]
@@ -86,7 +87,7 @@ fn get_input() -> io::Result<Zeroizing<Vec<u8>>> {
     }
 }
 
-fn validate_salt(salt: &str) -> Result<(), String> {
+fn validate_salt(salt: &[u8]) -> Result<(), String> {
     if salt.len() < 8 {
         return Err("Invalid salt: minimum length is 8 characters".to_string());
     }
@@ -95,12 +96,13 @@ fn validate_salt(salt: &str) -> Result<(), String> {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Handle the non-standard `-id` flag which conflicts with clap's short flag clustering
-    let args_env = std::env::args();
-    let new_args: Vec<String> = args_env
+    // Handle the non-standard `-id` flag which conflicts with clap's short flag clustering.
+    // Use `args_os` so non-UTF-8 salt bytes from argv are not rejected or lost.
+    let args_env = std::env::args_os();
+    let new_args: Vec<OsString> = args_env
         .map(|arg| {
-            if arg == "-id" {
-                "--id".to_string()
+            if arg == OsStr::new("-id") {
+                OsString::from("--id")
             } else {
                 arg
             }
@@ -111,8 +113,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let salt = match &args.salt {
         Some(salt) => {
-            validate_salt(salt)?;
-            salt.as_bytes().to_vec()
+            let salt_bytes = salt.as_encoded_bytes();
+            validate_salt(salt_bytes)?;
+            salt_bytes.to_vec()
         }
         None => {
             let mut salt = vec![0u8; argon2_rust::RANDOM_SALT_LEN];

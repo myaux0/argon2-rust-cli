@@ -220,6 +220,47 @@ fn test_stdin_read_verbatim() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn test_binary_salt_from_argv() {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+
+    // Include bytes that are not valid UTF-8.
+    let salt = OsString::from_vec(vec![0x80, 0xff, 0xfe, b'a', b'b', b'c', b'd', b'e']);
+    let password = b"password";
+
+    let run = |binary: &str, args: &[&str]| {
+        let mut cmd = Command::new(binary);
+        cmd.arg(&salt);
+        for arg in args {
+            cmd.arg(arg);
+        }
+        cmd.stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        let mut child = cmd.spawn().expect("Failed to spawn binary");
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(password)
+            .expect("Failed to write password");
+        let output = child.wait_with_output().expect("Failed to wait");
+        assert!(
+            output.status.success(),
+            "Binary failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        output.stdout
+    };
+
+    let args = ["-e"];
+    let ref_out = run(REF_BINARY, &args);
+    let rust_out = run(RUST_DEBUG_BINARY, &args);
+    assert_eq!(ref_out, rust_out, "raw salt output differs from reference");
+}
+
 #[test]
 fn test_short_salt_fails_before_hashing() {
     let output = Command::new(RUST_DEBUG_BINARY)
